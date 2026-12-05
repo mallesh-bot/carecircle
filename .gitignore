@@ -49,3 +49,5 @@ next-env.d.ts
 
 # personal submission notes
 SUBMISSION.md
+PITCH.md
+!.env.example

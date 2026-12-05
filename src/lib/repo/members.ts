@@ -1,6 +1,6 @@
 import { randomToken, sha256 } from "../crypto";
 import type { Db } from "../db";
-import type { Member, Role } from "../types";
+import type { Member, PhoneChannel, Role } from "../types";
 import { toCircle, toMember, type CircleDetails } from "./mappers";
 
 export const SESSION_DAYS = 30;
@@ -20,8 +20,20 @@ export async function listMembers(db: Db, circleId: string): Promise<Member[]> {
   return rows.map(toMember);
 }
 
-export async function updateMember(db: Db, circleId: string, memberId: string, input: { email: string | null; notify: boolean }): Promise<void> {
-  await db.query(`UPDATE members SET email = $3, notify = $4 WHERE id = $2 AND circle_id = $1`, [circleId, memberId, input.email, input.notify]);
+export async function updateMember(
+  db: Db,
+  circleId: string,
+  memberId: string,
+  input: { email: string | null; notify: boolean; phone: string | null; phoneChannel: PhoneChannel },
+): Promise<void> {
+  await db.query(`UPDATE members SET email = $3, notify = $4, phone = $5, phone_channel = $6 WHERE id = $2 AND circle_id = $1`, [
+    circleId,
+    memberId,
+    input.email,
+    input.notify,
+    input.phone,
+    input.phone ? input.phoneChannel : "none",
+  ]);
 }
 
 export async function removeMember(db: Db, circleId: string, memberId: string): Promise<boolean> {

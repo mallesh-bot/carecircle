@@ -6,7 +6,7 @@ import { signOutAction } from "@/app/actions/onboarding";
 import { AdherenceCard } from "@/components/AdherenceCard";
 import { Appointments } from "@/components/Appointments";
 import { CareDigest } from "@/components/CareDigest";
-import { MemberList, MyNotifications, SendRemindersButton } from "@/components/CircleSettings";
+import { ElderPhoneForm, MemberList, MyNotifications, SendRemindersButton } from "@/components/CircleSettings";
 import { CopyButton } from "@/components/CopyButton";
 import { DoseList } from "@/components/DoseList";
 import { HealthProfileForm } from "@/components/HealthProfileForm";
@@ -20,7 +20,9 @@ import { emailEnabled } from "@/lib/email";
 import { geminiEnabled } from "@/lib/gemini";
 import { appUrl, runRemindersForCircle } from "@/lib/reminder-runner";
 import { requireViewer } from "@/lib/session";
+import { maskPhone } from "@/lib/phone";
 import { formatDateTime } from "@/lib/time";
+import { callsEnabled, smsEnabled, whatsappEnabled } from "@/lib/twilio";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Our circle", robots: { index: false } };
@@ -33,7 +35,10 @@ const NAV = [
   ["health", "Health card"],
 ] as const;
 
-const KIND_ICON = { upcoming_dose: "💊", missed_dose: "⚠️", appointment: "🩺", refill: "📦" } as const;
+const KIND_ICON = { upcoming_dose: "💊", missed_dose: "⚠️", appointment: "🩺", refill: "📦", elder_call: "📞" } as const;
+const VIA_LABEL: Record<string, string> = { email: "email", sms: "SMS", whatsapp: "WhatsApp", call: "phone call" };
+/** Reminder kinds worth forwarding to someone on WhatsApp. */
+const SHAREABLE = new Set(["missed_dose", "refill", "appointment"]);
 
 export default async function CirclePage({ searchParams }: { searchParams: Promise<{ welcome?: string; demo?: string }> }) {
   const { member, circle } = await requireViewer();
@@ -71,6 +76,9 @@ export default async function CirclePage({ searchParams }: { searchParams: Promi
           <div className="flex flex-wrap items-center gap-2">
             <Link href="/circle/elder" className="btn-primary">
               🗣️ Elder Mode
+            </Link>
+            <Link href="/circle/report" className="btn-ghost text-sm">
+              📄 Doctor report
             </Link>
             <TextSizeToggle />
             <form action={signOutAction}>
@@ -188,35 +196,79 @@ export default async function CirclePage({ searchParams }: { searchParams: Promi
               The circle
             </h2>
             <MemberList
-              members={data.members.map((m) => ({ id: m.id, name: m.name, role: m.role, hasEmail: Boolean(m.email), notify: m.notify }))}
+              members={data.members.map((m) => ({
+                id: m.id,
+                name: m.name,
+                role: m.role,
+                hasEmail: Boolean(m.email),
+                phoneChannel: m.phone ? m.phoneChannel : "none",
+                notify: m.notify,
+              }))}
               meId={member.id}
               viewerRole={member.role}
             />
             <div className="mt-6 border-t border-[var(--line)] pt-4">
               <h3 className="mb-2 font-semibold">My reminders</h3>
-              <MyNotifications email={member.email} notify={member.notify} />
+              <MyNotifications email={member.email} notify={member.notify} phone={member.phone} phoneChannel={member.phoneChannel} />
             </div>
           </div>
           <div className="flex flex-col gap-6">
             <div className="card">
               <h2 className="section-title">Reminders</h2>
-              <p className="mb-3 mt-1 text-sm text-[var(--muted)]">
-                {emailEnabled()
-                  ? "Email reminders are on. Members are emailed before each dose; caretakers and family are alerted about missed doses, appointments and refills."
-                  : "Email delivery isn't configured on this deployment, so reminders appear here in the app."}
+              <p className="mt-1 text-sm text-[var(--muted)]">
+                Caretakers and family are alerted about missed doses, refills and appointments; reminders always appear here too.
               </p>
+              <ul className="mb-3 mt-2 flex flex-wrap gap-2 text-xs" aria-label="Reminder channels">
+                {(
+                  [
+                    ["Email", emailEnabled()],
+                    ["SMS", smsEnabled()],
+                    ["WhatsApp", whatsappEnabled()],
+                    ["Calls to the elder", callsEnabled()],
+                  ] as const
+                ).map(([label, on]) => (
+                  <li key={label} className={`chip ${on ? "bg-[var(--ok-soft)] text-[var(--ok)]" : "bg-stone-100 text-stone-500"}`}>
+                    {on ? "✓" : "○"} {label} {on ? "on" : "not set up"}
+                  </li>
+                ))}
+              </ul>
               <SendRemindersButton />
+              <div className="mt-4 border-t border-[var(--line)] pt-4">
+                <h3 className="mb-1 font-semibold">📞 Call {circle.elderName} at dose time</h3>
+                <p className="mb-3 text-sm text-[var(--muted)]">
+                  For elders without a smartphone: CareCircle phones them in their language — &ldquo;press 1 when you&apos;ve taken it&rdquo; — and
+                  the dose is marked for everyone. Works on any phone, even a basic one.
+                </p>
+                <ElderPhoneForm
+                  elderName={circle.elderName}
+                  maskedPhone={circle.elderPhone ? maskPhone(circle.elderPhone) : null}
+                  callElder={circle.callElder}
+                  available={callsEnabled()}
+                />
+              </div>
               <ul className="mt-4 flex flex-col gap-2 text-sm">
                 {data.notifications.length === 0 && <li className="text-[var(--muted)]">No reminders yet.</li>}
                 {data.notifications.map((n) => (
                   <li key={n.id} className="flex items-start gap-2">
                     <span aria-hidden>{KIND_ICON[n.kind]}</span>
-                    <span>
+                    <span className="flex-1">
                       {n.subject}
                       <span className="block text-xs text-[var(--muted)]">
-                        {formatDateTime(n.createdAt, circle.timezone)} · {n.delivered ? `emailed to ${n.recipients.length}` : "in-app"}
+                        {formatDateTime(n.createdAt, circle.timezone)} ·{" "}
+                        {n.deliveredVia.length ? `sent by ${n.deliveredVia.map((v) => VIA_LABEL[v] ?? v).join(", ")}` : "in-app"}
                       </span>
                     </span>
+                    {SHAREABLE.has(n.kind) && (
+                      <a
+                        className="btn-ghost min-h-0 shrink-0 px-2 py-1 text-xs"
+                        href={`https://wa.me/?text=${encodeURIComponent(`${n.subject} — ${appUrl()}/circle`)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Share on WhatsApp: ${n.subject}`}
+                      >
+                        WhatsApp
+                      </a>
+                    )}
                   </li>
                 ))}
               </ul>

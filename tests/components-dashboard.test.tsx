@@ -103,9 +103,9 @@ describe("Appointments", () => {
 describe("Circle settings", () => {
   it("only offers removal where the viewer's role allows it", async () => {
     const members = [
-      { id: "e", name: "Amma", role: "elder" as const, hasEmail: false, notify: true },
-      { id: "c", name: "Meena", role: "caretaker" as const, hasEmail: true, notify: true },
-      { id: "f", name: "Ravi", role: "family" as const, hasEmail: false, notify: true },
+      { id: "e", name: "Amma", role: "elder" as const, hasEmail: false, phoneChannel: "none" as const, notify: true },
+      { id: "c", name: "Meena", role: "caretaker" as const, hasEmail: true, phoneChannel: "whatsapp" as const, notify: true },
+      { id: "f", name: "Ravi", role: "family" as const, hasEmail: false, phoneChannel: "none" as const, notify: true },
     ];
     const { container, rerender } = render(<MemberList members={members} meId="c" viewerRole="caretaker" />);
     await expectAccessible(container);
@@ -119,7 +119,7 @@ describe("Circle settings", () => {
   it("has labelled notification settings and a reminder trigger", async () => {
     const { container } = render(
       <>
-        <MyNotifications email="p@example.com" notify />
+        <MyNotifications email="p@example.com" notify phone="+919876543210" phoneChannel="sms" />
         <SendRemindersButton />
       </>,
     );

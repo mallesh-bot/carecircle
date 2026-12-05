@@ -255,3 +255,36 @@ describe("AI actions with Gemini (mocked API)", () => {
     expect(await careDigestAction()).toMatchObject({ ok: false, error: expect.stringMatching(/Add a medicine/) });
   });
 });
+
+describe("phone settings", () => {
+  it("saves my mobile number and text channel, rejecting invalid numbers", async () => {
+    expect(await updateMyNotificationsAction(null, form({ email: "", notify: "on", phone: "98765 43210", phoneChannel: "whatsapp" }))).toMatchObject({ ok: true });
+    const [me] = await repo.listMembers(state.db, state.viewer!.circle!.id);
+    expect(me).toMatchObject({ phone: "+919876543210", phoneChannel: "whatsapp" });
+
+    expect(await updateMyNotificationsAction(null, form({ email: "", notify: "on", phone: "123", phoneChannel: "sms" }))).toMatchObject({ ok: false, field: "phone" });
+    expect(await updateMyNotificationsAction(null, form({ email: "", notify: "on", phone: "98765 43210", phoneChannel: "pigeon" }))).toMatchObject({ ok: false });
+
+    // Clearing the number also clears the channel.
+    await updateMyNotificationsAction(null, form({ email: "", notify: "on", phone: "", phoneChannel: "sms" }));
+    expect((await repo.listMembers(state.db, state.viewer!.circle!.id))[0]).toMatchObject({ phone: null, phoneChannel: "none" });
+  });
+
+  it("switches dose-time calls to the elder on and off, keeping the saved number", async () => {
+    const { saveElderPhoneAction } = await import("@/app/actions/circle");
+    const circleId = state.viewer!.circle!.id;
+    expect(await saveElderPhoneAction(null, form({ elderPhone: "", callElder: "on" }))).toMatchObject({ ok: false, field: "elderPhone" });
+
+    expect(await saveElderPhoneAction(null, form({ elderPhone: "9000000001", callElder: "on" }))).toMatchObject({ ok: true });
+    expect(await repo.getCircle(state.db, circleId)).toMatchObject({ elderPhone: "+919000000001", callElder: true });
+
+    state.viewer!.circle = await repo.getCircle(state.db, circleId); // the session reloads the circle on each request
+    expect(await saveElderPhoneAction(null, form({ elderPhone: "" }))).toMatchObject({ ok: true, message: "Dose-time calls are off." });
+    expect(await repo.getCircle(state.db, circleId)).toMatchObject({ elderPhone: "+919000000001", callElder: false });
+
+    state.viewer!.circle = await repo.getCircle(state.db, circleId);
+    await saveElderPhoneAction(null, form({ elderPhone: "", removePhone: "on" }));
+    expect(await repo.getCircle(state.db, circleId)).toMatchObject({ elderPhone: null, callElder: false });
+    expect((await repo.listActivity(state.db, circleId)).map((a) => a.message)).toContain("switched on dose-time calls to Amma");
+  });
+});

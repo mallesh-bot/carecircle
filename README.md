@@ -27,6 +27,10 @@ In many families the elder lives in one city, a son in another and a daughter ab
 
 ### What makes it different
 
+- 📞 **A phone call for elders without a smartphone.** At each dose time CareCircle calls the elder in Hindi, Telugu or English: "It's time for your Metformin. After you take it, press 1." Pressing 1 marks the dose as taken for the whole family. It works on any phone, even a basic one or a landline. Calls are placed through Twilio, every webhook is signature-verified, and each call maps to exactly one dose.
+- 💬 **SMS and WhatsApp alerts for family.** Each member picks WhatsApp or SMS for missed-dose, refill and appointment alerts. Every reminder also has a free "Share on WhatsApp" button that needs no setup.
+- 📄 **Monthly doctor report.** A printable page with per-medicine adherence, a day-by-day calendar, the missed doses, current medicines and allergies, ready to take to a check-up.
+
 - 📷 **Gemini prescription scan.** Take a photo of a handwritten prescription and Gemini reads it, including Indian shorthand such as `1-0-1`, `BD`, `TDS`, `HS` and `SOS`, then proposes a schedule. A family member **reviews and confirms** before anything is saved, so the AI never changes a schedule on its own.
 - 🗣️ **Voice-first Elder Mode.** One huge "✓ I took it" button. The day's medicines are **read aloud** in the elder's language, and the elder can simply **say** "I took it", "मैंने ले ली" or "వేసుకున్నాను". This uses the browser's Web Speech API, so there is nothing to install.
 - 💬 **"Explain simply" (Gemini).** Explains each medicine in warm, plain words in the elder's chosen language (English, Hindi, Telugu, Tamil, Kannada, Bengali or Marathi), with a read-aloud button.
@@ -80,7 +84,7 @@ tests/                    Vitest unit + integration tests (embedded Postgres)
 ```bash
 npm install
 npm run dev          # http://localhost:3000, uses an embedded database automatically
-npm test             # 96 unit, integration, component and accessibility (axe) tests
+npm test             # 131 unit, integration, component and accessibility (axe) tests
 npm run test:coverage  # with coverage thresholds (≈90% of lines)
 ```
 
@@ -94,6 +98,7 @@ npm run test:coverage  # with coverage thresholds (≈90% of lines)
 | `GEMINI_API_KEY` | Turns on prescription scan, "Explain simply" and the weekly digest ([get a key](https://aistudio.google.com/apikey)) |
 | `GEMINI_MODEL` | Defaults to `gemini-flash-latest` |
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | Sends reminder emails through Gmail SMTP |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, `TWILIO_WHATSAPP_FROM` | Dose-time calls to the elder and SMS / WhatsApp alerts. Note: SMS to Indian numbers needs DLT registration, and business WhatsApp messages need approved templates |
 | `CRON_SECRET` | If set, the reminder endpoint requires `Authorization: Bearer <secret>` |
 | `APP_URL` | Public URL used in emails and on the QR card |
 

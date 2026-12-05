@@ -1,5 +1,5 @@
 /** Row → domain object mappers. Kept separate so SQL modules stay focused on queries. */
-import type { Activity, Appointment, Circle, DoseLog, LoggedDoseStatus, Medication, Member, Notification, ReminderKind, Role } from "../types";
+import { PHONE_CHANNELS, type Activity, type Appointment, type Circle, type DoseLog, type LoggedDoseStatus, type Medication, type Member, type Notification, type PhoneChannel, type ReminderKind, type Role } from "../types";
 import type { Language } from "../validation";
 
 export type Row = Record<string, unknown>;
@@ -17,6 +17,8 @@ export interface CircleDetails extends Circle {
   emergencyContact: string;
   doctorContact: string;
   cardToken: string;
+  elderPhone: string | null;
+  callElder: boolean;
 }
 
 export function toCircle(r: Row): CircleDetails {
@@ -33,6 +35,8 @@ export function toCircle(r: Row): CircleDetails {
     emergencyContact: asText(r.emergency_contact),
     doctorContact: asText(r.doctor_contact),
     cardToken: asText(r.card_token),
+    elderPhone: r.elder_phone ? asText(r.elder_phone) : null,
+    callElder: Boolean(r.call_elder),
     createdAt: asDate(r.created_at),
   };
 }
@@ -43,6 +47,8 @@ export function toMember(r: Row): Member {
     circleId: asText(r.circle_id),
     name: asText(r.name),
     email: r.email ? asText(r.email) : null,
+    phone: r.phone ? asText(r.phone) : null,
+    phoneChannel: (PHONE_CHANNELS as readonly string[]).includes(asText(r.phone_channel)) ? (asText(r.phone_channel) as PhoneChannel) : "none",
     role: asText(r.role) as Role,
     notify: Boolean(r.notify),
     createdAt: asDate(r.created_at),
@@ -102,6 +108,7 @@ export function toNotification(r: Row): Notification {
     recipients: (r.recipients as string[] | null) ?? [],
     subject: asText(r.subject),
     delivered: Boolean(r.delivered),
+    deliveredVia: (r.delivered_via as string[] | null) ?? [],
     createdAt: asDate(r.created_at),
   };
 }

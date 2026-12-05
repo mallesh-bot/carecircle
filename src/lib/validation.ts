@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { normalizePhone } from "./phone";
 import { isValidTimezone } from "./time";
-import { ROLES } from "./types";
+import { PHONE_CHANNELS, ROLES } from "./types";
 
 const trimmed = (max: number) => z.string().trim().max(max);
 const required = (label: string, max = 80) => trimmed(max).min(1, `${label} is required`);
@@ -89,9 +90,28 @@ export const emergencySchema = z.object({
 });
 export type EmergencyInput = z.infer<typeof emergencySchema>;
 
+/** Blank → null; otherwise must normalise to an E.164 number (10-digit Indian mobiles get +91). */
+export const optionalPhone = z
+  .string()
+  .trim()
+  .max(24)
+  .transform((v, ctx) => {
+    if (v === "") return null;
+    const phone = normalizePhone(v);
+    if (!phone) ctx.addIssue({ code: "custom", message: "Enter a valid mobile number, e.g. 98765 43210 or +44 7700 900123" });
+    return phone;
+  });
+
 export const memberUpdateSchema = z.object({
   email: optionalEmail,
   notify: z.boolean(),
+  phone: optionalPhone,
+  phoneChannel: z.enum(PHONE_CHANNELS),
+});
+
+export const elderPhoneSchema = z.object({
+  elderPhone: optionalPhone,
+  callElder: z.boolean(),
 });
 
 export const uuid = z.uuid();

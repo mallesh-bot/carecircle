@@ -35,6 +35,8 @@ export function member(overrides: Partial<Member> = {}): Member {
     circleId: "circle-1",
     name: "Priya",
     email: "priya@example.com",
+    phone: null,
+    phoneChannel: "none",
     role: "family",
     notify: true,
     createdAt: new Date("2026-01-01T00:00:00Z"),

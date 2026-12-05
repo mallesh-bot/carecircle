@@ -107,20 +107,38 @@ function rate(taken: number, missed: number): number | null {
  * before a medication was added are ignored. Intentionally skipped doses
  * (e.g. on doctor's advice) are reported but don't lower the rate.
  */
-export function computeAdherence(
+export interface MissedDose {
+  medicationId: string;
+  name: string;
+  scheduledAt: Date;
+}
+
+export interface RangeAdherence extends Adherence {
+  /** Settled doses that were neither taken nor skipped, newest first. */
+  missedDoses: MissedDose[];
+  byMedicationDetail: { medicationId: string; name: string; taken: number; missed: number; skipped: number; rate: number | null }[];
+}
+
+/**
+ * Adherence for every local day from `startDate` to `endDate` (inclusive).
+ * Only settled slots (logged, or past the missed threshold) are counted,
+ * slots before a medicine was added are ignored, and intentionally skipped
+ * doses are reported without lowering the rate.
+ */
+export function computeAdherenceRange(
   meds: Medication[],
   logs: DoseLog[],
   timeZone: string,
   now: Date,
-  days = 7,
-): Adherence {
+  startDate: string,
+  endDate: string,
+): RangeAdherence {
   const byKey = indexLogs(logs);
-  const today = localDate(now, timeZone);
   const perDay: DayAdherence[] = [];
-  const perMed = new Map(meds.map((m) => [m.id, { taken: 0, missed: 0 }]));
+  const perMed = new Map(meds.map((m) => [m.id, { taken: 0, missed: 0, skipped: 0 }]));
+  const missedDoses: MissedDose[] = [];
 
-  for (let i = days - 1; i >= 0; i--) {
-    const date = addDays(today, -i);
+  for (let date = startDate; date <= endDate; date = addDays(date, 1)) {
     const day: DayAdherence = { date, taken: 0, missed: 0, skipped: 0 };
     for (const med of meds) {
       for (const scheduledAt of slotsForDate(med, date, timeZone)) {
@@ -130,9 +148,8 @@ export function computeAdherence(
         const status = statusFor(scheduledAt, log, now);
         if (status === "taken" || status === "missed" || status === "skipped") {
           day[status]++;
-          const m = perMed.get(med.id)!;
-          if (status === "taken") m.taken++;
-          if (status === "missed") m.missed++;
+          perMed.get(med.id)![status]++;
+          if (status === "missed") missedDoses.push({ medicationId: med.id, name: med.name, scheduledAt });
         }
       }
     }
@@ -142,17 +159,27 @@ export function computeAdherence(
   const taken = perDay.reduce((s, d) => s + d.taken, 0);
   const missed = perDay.reduce((s, d) => s + d.missed, 0);
   const skipped = perDay.reduce((s, d) => s + d.skipped, 0);
+  const detail = meds.map((m) => {
+    const s = perMed.get(m.id)!;
+    return { medicationId: m.id, name: m.name, ...s, rate: rate(s.taken, s.missed) };
+  });
   return {
     rate: rate(taken, missed),
     taken,
     missed,
     skipped,
     days: perDay,
-    byMedication: meds.map((m) => {
-      const s = perMed.get(m.id)!;
-      return { medicationId: m.id, name: m.name, rate: rate(s.taken, s.missed), missed: s.missed };
-    }),
+    byMedication: detail.map(({ medicationId, name, rate: r, missed: mi }) => ({ medicationId, name, rate: r, missed: mi })),
+    byMedicationDetail: detail,
+    missedDoses: missedDoses.sort((a, b) => b.scheduledAt.getTime() - a.scheduledAt.getTime()),
   };
+}
+
+/** Adherence over the last `days` local days, including today. */
+export function computeAdherence(meds: Medication[], logs: DoseLog[], timeZone: string, now: Date, days = 7): Adherence {
+  const today = localDate(now, timeZone);
+  const { rate: r, taken, missed, skipped, days: perDay, byMedication } = computeAdherenceRange(meds, logs, timeZone, now, addDays(today, -(days - 1)), today);
+  return { rate: r, taken, missed, skipped, days: perDay, byMedication };
 }
 
 /** Medications whose remaining stock is at or below their refill threshold. */

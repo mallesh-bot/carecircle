@@ -116,4 +116,23 @@ ALTER TABLE circles ADD COLUMN IF NOT EXISTS reminders_checked_at timestamptz;
 CREATE INDEX IF NOT EXISTS sessions_member_idx ON sessions(member_id);
 CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS dose_logs_scheduled_idx ON dose_logs(scheduled_at);
+
+-- Phone reminders (v2): family SMS/WhatsApp and voice calls to the elder.
+ALTER TABLE members ADD COLUMN IF NOT EXISTS phone text;
+ALTER TABLE members ADD COLUMN IF NOT EXISTS phone_channel text NOT NULL DEFAULT 'none';
+ALTER TABLE circles ADD COLUMN IF NOT EXISTS elder_phone text;
+ALTER TABLE circles ADD COLUMN IF NOT EXISTS call_elder boolean NOT NULL DEFAULT false;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS delivered_via text[] NOT NULL DEFAULT '{}';
+
+-- One row per reminder call: lets the voice webhook log "press 1" against the right dose.
+CREATE TABLE IF NOT EXISTS call_sessions (
+  token_hash    text PRIMARY KEY,
+  circle_id     uuid NOT NULL REFERENCES circles(id) ON DELETE CASCADE,
+  medication_id uuid NOT NULL REFERENCES medications(id) ON DELETE CASCADE,
+  scheduled_at  timestamptz NOT NULL,
+  language      text NOT NULL,
+  answered      text,
+  expires_at    timestamptz NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
 `;

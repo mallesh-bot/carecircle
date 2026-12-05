@@ -6,6 +6,8 @@ const base = (overrides: Partial<ReminderContext> = {}): ReminderContext => ({
   circleId: "circle-1",
   elderName: "Amma",
   timezone: "Asia/Kolkata",
+  language: "en",
+  elderPhone: null,
   members: [
     member({ id: "e", name: "Amma", role: "elder", email: "amma@example.com" }),
     member({ id: "f", name: "Priya", role: "family", email: "priya@example.com" }),
@@ -70,5 +72,52 @@ describe("in-app reminders", () => {
   it("still plans reminders when nobody has email, so they show in the app", () => {
     const r = planReminders(base({ members: [member({ email: null })] }), new Date("2026-11-15T04:00:00Z"));
     expect(r.find((x) => x.kind === "missed_dose")?.recipients).toEqual([]);
+  });
+});
+
+describe("phone reminders", () => {
+  const withPhones = (overrides: Partial<ReminderContext> = {}) =>
+    base({
+      members: [
+        member({ id: "e", name: "Amma", role: "elder", email: null, phone: "+919000000001", phoneChannel: "sms" }),
+        member({ id: "f", name: "Priya", role: "family", email: "priya@example.com", phone: "+919000000002", phoneChannel: "whatsapp" }),
+        member({ id: "c", name: "Meena", role: "caretaker", email: null, phone: "+919000000003", phoneChannel: "sms" }),
+        member({ id: "n", name: "No text", role: "family", email: null, phone: "+919000000004", phoneChannel: "none" }),
+        member({ id: "q", name: "Muted", role: "family", email: null, phone: "+919000000005", phoneChannel: "sms", notify: false }),
+      ],
+      ...overrides,
+    });
+
+  it("texts missed-dose alerts to caretakers and family on their chosen channel", () => {
+    const missed = planReminders(withPhones(), new Date("2026-11-15T04:00:00Z")).find((x) => x.kind === "missed_dose")!;
+    expect(missed.phones).toEqual([
+      { to: "+919000000002", channel: "whatsapp" },
+      { to: "+919000000003", channel: "sms" },
+    ]);
+    expect(missed.short).toContain("hasn't taken the 8:00 am Metformin 500mg");
+    expect(missed.short).toContain("https://carecircle.test/circle");
+  });
+
+  it("does not text anyone about routine upcoming doses", () => {
+    const upcoming = planReminders(withPhones(), new Date("2026-11-15T02:10:00Z")).find((x) => x.kind === "upcoming_dose")!;
+    expect(upcoming.phones).toEqual([]);
+  });
+
+  it("calls the elder once, within the window after the dose time", () => {
+    const ctx = withPhones({ elderPhone: "+919000000001" });
+    const atDose = planReminders(ctx, new Date("2026-11-15T02:35:00Z")); // 8:05 am IST
+    const call = atDose.find((x) => x.kind === "elder_call")!;
+    expect(call.call).toMatchObject({ to: "+919000000001", medicationName: "Metformin 500mg" });
+    expect(call.dedupeKey).toBe("call:med-1:2026-11-15T02:30:00.000Z");
+
+    expect(planReminders(ctx, new Date("2026-11-15T02:20:00Z")).some((x) => x.kind === "elder_call")).toBe(false); // too early
+    expect(planReminders(ctx, new Date("2026-11-15T03:05:00Z")).some((x) => x.kind === "elder_call")).toBe(false); // window over
+  });
+
+  it("does not call when the dose is already logged or calls are off", () => {
+    const logs = [{ id: "l", medicationId: "med-1", scheduledAt: new Date("2026-11-15T02:30:00Z"), status: "taken" as const, loggedBy: "Meena", loggedAt: new Date() }];
+    const now = new Date("2026-11-15T02:35:00Z");
+    expect(planReminders(withPhones({ elderPhone: "+919000000001", logs }), now).some((x) => x.kind === "elder_call")).toBe(false);
+    expect(planReminders(withPhones({ elderPhone: null }), now).some((x) => x.kind === "elder_call")).toBe(false);
   });
 });

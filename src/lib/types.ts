@@ -14,11 +14,17 @@ export interface Circle {
   createdAt: Date;
 }
 
+export const PHONE_CHANNELS = ["none", "sms", "whatsapp"] as const;
+export type PhoneChannel = (typeof PHONE_CHANNELS)[number];
+
 export interface Member {
   id: string;
   circleId: string;
   name: string;
   email: string | null;
+  /** E.164 phone number, e.g. "+919876543210". */
+  phone: string | null;
+  phoneChannel: PhoneChannel;
   role: Role;
   notify: boolean;
   createdAt: Date;
@@ -75,7 +81,9 @@ export interface Notification {
   recipients: string[];
   subject: string;
   delivered: boolean;
+  /** Channels that actually reached someone: "email", "sms", "whatsapp", "call". */
+  deliveredVia: string[];
   createdAt: Date;
 }
 
-export type ReminderKind = "upcoming_dose" | "missed_dose" | "appointment" | "refill";
+export type ReminderKind = "upcoming_dose" | "missed_dose" | "appointment" | "refill" | "elder_call";

@@ -22,6 +22,10 @@ const envSchema = z.object({
   GMAIL_USER: optional,
   GMAIL_APP_PASSWORD: optional,
   CRON_SECRET: optional,
+  TWILIO_ACCOUNT_SID: optional,
+  TWILIO_AUTH_TOKEN: optional,
+  TWILIO_FROM_NUMBER: optional,
+  TWILIO_WHATSAPP_FROM: optional,
   APP_URL: optional.pipe(z.url().optional()),
   VERCEL_PROJECT_PRODUCTION_URL: optional,
 });

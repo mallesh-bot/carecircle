@@ -7,15 +7,35 @@ import { runRemindersForCircle } from "@/lib/reminder-runner";
 import * as repo from "@/lib/repo";
 import { requireViewer } from "@/lib/session";
 import { canManageMembers, canRemove } from "@/lib/permissions";
-import { emergencySchema, memberUpdateSchema, uuid } from "@/lib/validation";
+import { elderPhoneSchema, emergencySchema, memberUpdateSchema, uuid } from "@/lib/validation";
 
 export async function updateMyNotificationsAction(_: ActionState, fd: FormData): Promise<ActionState> {
   const { member, circle } = await requireViewer();
-  const parsed = memberUpdateSchema.safeParse({ email: text(fd, "email"), notify: fd.get("notify") === "on" });
+  const parsed = memberUpdateSchema.safeParse({
+    email: text(fd, "email"),
+    notify: fd.get("notify") === "on",
+    phone: text(fd, "phone"),
+    phoneChannel: text(fd, "phoneChannel") || "none",
+  });
   if (!parsed.success) return invalid(parsed.error);
   await repo.updateMember(await getDb(), circle.id, member.id, parsed.data);
   refreshCircle();
   return ok("Notification settings saved.");
+}
+
+export async function saveElderPhoneAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const { member, circle } = await requireViewer();
+  const parsed = elderPhoneSchema.safeParse({ elderPhone: text(fd, "elderPhone"), callElder: fd.get("callElder") === "on" });
+  if (!parsed.success) return invalid(parsed.error);
+  // A blank field keeps the saved number (it's never sent back to the browser); "remove" clears it.
+  const elderPhone = fd.get("removePhone") === "on" ? null : (parsed.data.elderPhone ?? circle.elderPhone);
+  if (parsed.data.callElder && !elderPhone) return fail(`Add ${circle.elderName}'s phone number first.`, "elderPhone");
+  const db = await getDb();
+  await repo.updateElderPhone(db, circle.id, { elderPhone, callElder: parsed.data.callElder });
+  const on = Boolean(elderPhone && parsed.data.callElder);
+  await repo.addActivity(db, circle.id, member.name, on ? `switched on dose-time calls to ${circle.elderName}` : "switched off dose-time calls");
+  refreshCircle();
+  return ok(on ? `${circle.elderName} will get a call at each dose time.` : "Dose-time calls are off.");
 }
 
 export async function removeMemberAction(memberId: string): Promise<ActionState> {

@@ -63,6 +63,10 @@ export async function claimReminderRun(db: Db, circleId: string, minIntervalSeco
   return rows.length > 0;
 }
 
+export async function updateElderPhone(db: Db, circleId: string, input: { elderPhone: string | null; callElder: boolean }): Promise<void> {
+  await db.query(`UPDATE circles SET elder_phone = $2, call_elder = $3 WHERE id = $1`, [circleId, input.elderPhone, input.elderPhone ? input.callElder : false]);
+}
+
 export async function updateEmergencyInfo(db: Db, circleId: string, input: EmergencyInput): Promise<void> {
   await db.query(
     `UPDATE circles SET blood_group = $2, conditions = $3, allergies = $4, emergency_contact = $5,

@@ -60,8 +60,53 @@ export async function claimNotification(
   return rows[0] ? String(rows[0].id) : null;
 }
 
-export async function markNotificationDelivered(db: Db, id: string): Promise<void> {
-  await db.query(`UPDATE notifications SET delivered = true WHERE id = $1`, [id]);
+/** Records which channels reached someone ("email", "sms", "whatsapp", "call"). */
+export async function markNotificationDelivered(db: Db, id: string, via: string[]): Promise<void> {
+  if (via.length === 0) return;
+  await db.query(`UPDATE notifications SET delivered = true, delivered_via = $2 WHERE id = $1`, [id, via]);
+}
+
+// ---------------------------------------------------------------- reminder calls
+
+export const CALL_SESSION_HOURS = 3;
+
+export interface CallSession {
+  circleId: string;
+  medicationId: string;
+  scheduledAt: Date;
+  language: string;
+  answered: string | null;
+}
+
+/** Stores a call's token hash so the voice webhook can find the dose the elder is answering for. */
+export async function createCallSession(
+  db: Db,
+  tokenHash: string,
+  s: { circleId: string; medicationId: string; scheduledAt: Date; language: string },
+): Promise<void> {
+  await db.query(`DELETE FROM call_sessions WHERE expires_at < now()`);
+  await db.query(
+    `INSERT INTO call_sessions (token_hash, circle_id, medication_id, scheduled_at, language, expires_at)
+     VALUES ($1, $2, $3, $4, $5, now() + make_interval(hours => $6))`,
+    [tokenHash, s.circleId, s.medicationId, s.scheduledAt, s.language, CALL_SESSION_HOURS],
+  );
+}
+
+export async function getCallSession(db: Db, tokenHash: string): Promise<CallSession | null> {
+  const { rows } = await db.query<{ circle_id: string; medication_id: string; scheduled_at: Date | string; language: string; answered: string | null }>(
+    `SELECT circle_id, medication_id, scheduled_at, language, answered FROM call_sessions WHERE token_hash = $1 AND expires_at > now()`,
+    [tokenHash],
+  );
+  const r = rows[0];
+  return r
+    ? { circleId: String(r.circle_id), medicationId: String(r.medication_id), scheduledAt: new Date(r.scheduled_at), language: r.language, answered: r.answered }
+    : null;
+}
+
+/** Marks the call answered exactly once; returns false if it was already answered (Twilio retries). */
+export async function answerCallSession(db: Db, tokenHash: string, digits: string): Promise<boolean> {
+  const { rows } = await db.query(`UPDATE call_sessions SET answered = $2 WHERE token_hash = $1 AND answered IS NULL RETURNING 1`, [tokenHash, digits]);
+  return rows.length > 0;
 }
 
 export async function listNotifications(db: Db, circleId: string, limit = 10): Promise<Notification[]> {
